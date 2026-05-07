@@ -1,0 +1,2021 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VOIDWALKER — Apex Edition</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --neon-cyan: #00ffe7;
+    --neon-pink: #ff006e;
+    --neon-gold: #ffd700;
+    --neon-purple: #cc00ff;
+    --dark-bg: #020408;
+    --panel-bg: rgba(0, 10, 20, 0.85);
+    --border: rgba(0, 255, 231, 0.3);
+  }
+
+  body {
+    background: var(--dark-bg);
+    overflow: hidden;
+    font-family: 'Share Tech Mono', monospace;
+    color: var(--neon-cyan);
+    user-select: none;
+  }
+
+  #canvas-container { position: fixed; inset: 0; }
+  canvas { display: block; }
+
+  /* === UNDERWATER FX OVERLAY === */
+  #underwater-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(0, 30, 80, 0.55);
+    backdrop-filter: blur(2px) saturate(0.7) hue-rotate(180deg);
+    pointer-events: none;
+    z-index: 8;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  #underwater-overlay.active { opacity: 1; }
+
+  #underwater-vignette {
+    position: fixed;
+    inset: 0;
+    background: radial-gradient(ellipse at center, transparent 40%, rgba(0,10,60,0.7) 100%);
+    pointer-events: none;
+    z-index: 9;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  #underwater-vignette.active { opacity: 1; }
+
+  #bubble-container {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 9;
+    overflow: hidden;
+    opacity: 0;
+    transition: opacity 0.5s ease;
+  }
+  #bubble-container.active { opacity: 1; }
+
+  .bubble {
+    position: absolute;
+    bottom: -20px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 30% 30%, rgba(255,255,255,0.5), rgba(100,200,255,0.1));
+    border: 1px solid rgba(100,200,255,0.3);
+    animation: rise linear infinite;
+  }
+
+  @keyframes rise {
+    to { transform: translateY(-110vh) translateX(var(--drift)); opacity: 0; }
+  }
+
+  /* === FADE OVERLAY === */
+  #fade-overlay {
+    position: fixed;
+    inset: 0;
+    background: #000;
+    z-index: 500;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.6s ease;
+  }
+  #fade-overlay.fade-in { opacity: 1; }
+
+  /* === HUD === */
+  #hud {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  #topbar {
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 24px;
+    background: linear-gradient(180deg, rgba(0,0,0,0.7) 0%, transparent 100%);
+  }
+
+  #game-title {
+    font-family: 'Orbitron', sans-serif;
+    font-weight: 900;
+    font-size: 1.3rem;
+    letter-spacing: 6px;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 20px var(--neon-cyan), 0 0 40px rgba(0,255,231,0.4);
+  }
+
+  #coords { font-size: 0.7rem; color: rgba(0,255,231,0.6); letter-spacing: 2px; }
+  #time-display { font-size: 0.75rem; color: var(--neon-gold); letter-spacing: 3px; text-shadow: 0 0 10px var(--neon-gold); }
+
+  #compass {
+    position: absolute;
+    top: 60px; left: 50%;
+    transform: translateX(-50%);
+    width: 200px; height: 30px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    font-size: 0.65rem; letter-spacing: 4px;
+    color: rgba(0,255,231,0.7);
+  }
+
+  #compass-needle {
+    position: absolute;
+    width: 2px; height: 20px;
+    background: var(--neon-pink);
+    box-shadow: 0 0 10px var(--neon-pink);
+    transition: transform 0.1s;
+  }
+
+  /* Mission tracker */
+  #mission-tracker {
+    position: absolute;
+    top: 100px; right: 24px;
+    width: 290px;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    padding: 12px 16px;
+    box-shadow: 0 0 20px rgba(0,255,231,0.1);
+  }
+
+  #mission-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.75rem;
+    color: var(--neon-gold);
+    letter-spacing: 3px;
+    margin-bottom: 8px;
+    text-shadow: 0 0 10px var(--neon-gold);
+  }
+
+  .mission-objective {
+    font-size: 0.6rem;
+    letter-spacing: 1px;
+    color: rgba(0,255,231,0.7);
+    margin: 6px 0;
+    padding-left: 12px;
+    position: relative;
+  }
+
+  .mission-objective::before { content: '▸'; position: absolute; left: 0; color: var(--neon-cyan); }
+  .mission-objective.completed { color: rgba(0,255,100,0.5); text-decoration: line-through; }
+  .mission-objective.completed::before { content: '✓'; color: #00ff64; }
+
+  /* Level & XP */
+  #level-display {
+    position: absolute;
+    top: 100px; left: 24px;
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    padding: 10px 16px;
+    min-width: 140px;
+  }
+
+  #level-text { font-family: 'Orbitron', sans-serif; font-size: 0.8rem; color: var(--neon-pink); letter-spacing: 2px; }
+
+  #xp-bar {
+    width: 100%; height: 4px;
+    background: rgba(255,255,255,0.1);
+    border: 1px solid rgba(255,0,110,0.3);
+    margin-top: 6px; position: relative;
+  }
+  #xp-fill { height: 100%; background: linear-gradient(90deg, var(--neon-pink), #ff4d94); box-shadow: 0 0 8px var(--neon-pink); width: 0%; transition: width 0.5s; }
+
+  /* Kill counter */
+  #kill-counter {
+    position: absolute;
+    top: 180px; left: 24px;
+    background: var(--panel-bg);
+    border: 1px solid rgba(255,0,110,0.4);
+    padding: 8px 14px;
+    min-width: 140px;
+  }
+  #kill-counter-label { font-size: 0.55rem; color: rgba(255,0,110,0.6); letter-spacing: 2px; }
+  #kill-counter-val { font-family: 'Orbitron', sans-serif; font-size: 1.1rem; color: var(--neon-pink); text-shadow: 0 0 10px var(--neon-pink); }
+
+  /* Depth gauge */
+  #depth-gauge {
+    position: absolute;
+    top: 250px; left: 24px;
+    background: var(--panel-bg);
+    border: 1px solid rgba(0,100,200,0.4);
+    padding: 8px 14px;
+    min-width: 140px;
+    opacity: 0;
+    transition: opacity 0.4s;
+  }
+  #depth-gauge.visible { opacity: 1; }
+  #depth-gauge-label { font-size: 0.55rem; color: rgba(0,150,255,0.7); letter-spacing: 2px; }
+  #depth-gauge-val { font-family: 'Orbitron', sans-serif; font-size: 1rem; color: #4488ff; text-shadow: 0 0 10px #4488ff; }
+
+  /* Water mode indicator */
+  #water-mode {
+    position: absolute;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -200%);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.65rem;
+    letter-spacing: 4px;
+    color: #4488ff;
+    text-shadow: 0 0 10px #4488ff;
+    opacity: 0;
+    transition: opacity 0.3s;
+    white-space: nowrap;
+  }
+  #water-mode.visible { opacity: 1; }
+
+  /* Bottom HUD */
+  #bottom-hud {
+    position: absolute;
+    bottom: 0; left: 0; right: 0;
+    padding: 16px 24px;
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-end;
+    background: linear-gradient(0deg, rgba(0,0,0,0.7) 0%, transparent 100%);
+  }
+
+  #vitals { display: flex; flex-direction: column; gap: 6px; }
+
+  .bar-row { display: flex; align-items: center; gap: 8px; }
+  .bar-label { font-size: 0.6rem; letter-spacing: 2px; width: 36px; }
+  .bar-track { width: 160px; height: 6px; background: rgba(255,255,255,0.1); border: 1px solid rgba(0,255,231,0.2); position: relative; overflow: hidden; }
+  .bar-fill { height: 100%; transition: width 0.3s ease; position: relative; }
+
+  .bar-fill::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,0.4), transparent);
+    animation: shimmer 2s infinite;
+  }
+
+  @keyframes shimmer { 0% { transform: translateX(-100%); } 100% { transform: translateX(100%); } }
+
+  #health-bar .bar-fill { background: linear-gradient(90deg, #ff006e, #ff4d94); box-shadow: 0 0 10px #ff006e; }
+  #stamina-bar .bar-fill { background: linear-gradient(90deg, #00ffe7, #00bcd4); box-shadow: 0 0 10px #00ffe7; }
+  #oxygen-bar .bar-fill { background: linear-gradient(90deg, #0044ff, #44aaff); box-shadow: 0 0 10px #0044ff; }
+
+  .bar-label.hp { color: var(--neon-pink); }
+  .bar-label.sp { color: var(--neon-cyan); }
+  .bar-label.ox { color: #44aaff; }
+
+  #oxygen-bar { opacity: 0; transition: opacity 0.4s; }
+  #oxygen-bar.visible { opacity: 1; }
+
+  /* Minimap */
+  #minimap-container { position: relative; }
+  #minimap {
+    width: 130px; height: 130px;
+    border: 1px solid var(--border);
+    background: rgba(0,5,15,0.8);
+    position: relative; overflow: hidden;
+    box-shadow: 0 0 20px rgba(0,255,231,0.15), inset 0 0 20px rgba(0,0,0,0.5);
+  }
+  #minimap-canvas { width: 100%; height: 100%; }
+  #minimap-label { text-align: center; font-size: 0.55rem; letter-spacing: 3px; color: rgba(0,255,231,0.5); margin-top: 4px; }
+
+  /* Controls */
+  #controls {
+    position: absolute;
+    left: 24px; bottom: 100px;
+    font-size: 0.6rem; line-height: 1.8;
+    color: rgba(0,255,231,0.45); letter-spacing: 1px;
+  }
+
+  /* Crosshair */
+  #crosshair { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 20px; height: 20px; transition: all 0.2s; }
+  #crosshair::before, #crosshair::after { content: ''; position: absolute; background: rgba(0,255,231,0.7); transition: all 0.2s; }
+  #crosshair::before { width: 100%; height: 1px; top: 50%; left: 0; transform: translateY(-50%); }
+  #crosshair::after { width: 1px; height: 100%; left: 50%; top: 0; transform: translateX(-50%); }
+  #crosshair.interactable::before, #crosshair.interactable::after { background: var(--neon-gold); box-shadow: 0 0 10px var(--neon-gold); }
+  #crosshair.hostile::before, #crosshair.hostile::after { background: var(--neon-pink); box-shadow: 0 0 10px var(--neon-pink); }
+
+  /* Notification */
+  #notification {
+    position: absolute;
+    top: 80px; left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.75rem; letter-spacing: 4px;
+    color: var(--neon-gold);
+    text-shadow: 0 0 15px var(--neon-gold);
+    opacity: 0; transition: opacity 0.4s;
+    white-space: nowrap;
+  }
+
+  /* Splash */
+  #splash {
+    position: fixed;
+    inset: 0;
+    background: var(--dark-bg);
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 20px;
+    transition: opacity 0.8s ease;
+  }
+
+  #splash-title {
+    font-family: 'Orbitron', sans-serif;
+    font-size: clamp(2.5rem, 8vw, 5rem);
+    font-weight: 900; letter-spacing: 12px;
+    color: var(--neon-cyan);
+    text-shadow: 0 0 40px var(--neon-cyan), 0 0 80px rgba(0,255,231,0.3);
+    animation: pulse-glow 2s ease-in-out infinite;
+  }
+
+  @keyframes pulse-glow {
+    0%, 100% { text-shadow: 0 0 40px var(--neon-cyan), 0 0 80px rgba(0,255,231,0.3); }
+    50% { text-shadow: 0 0 60px var(--neon-cyan), 0 0 120px rgba(0,255,231,0.5), 0 0 160px rgba(0,255,231,0.2); }
+  }
+
+  #splash-sub { font-size: 0.75rem; letter-spacing: 6px; color: rgba(0,255,231,0.5); }
+  #splash-edition { font-size: 0.6rem; letter-spacing: 4px; color: rgba(255,0,110,0.6); margin-top: -10px; }
+
+  #start-btn {
+    margin-top: 20px;
+    padding: 14px 48px;
+    background: transparent;
+    border: 1px solid var(--neon-cyan);
+    color: var(--neon-cyan);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.85rem; letter-spacing: 6px;
+    cursor: pointer; pointer-events: all;
+    transition: all 0.3s;
+    box-shadow: 0 0 20px rgba(0,255,231,0.2), inset 0 0 20px rgba(0,255,231,0.05);
+  }
+  #start-btn:hover { background: rgba(0,255,231,0.1); box-shadow: 0 0 40px rgba(0,255,231,0.4); transform: scale(1.02); }
+  #splash-hint { font-size: 0.6rem; letter-spacing: 3px; color: rgba(0,255,231,0.3); }
+
+  /* Speed */
+  #speed-indicator { position: absolute; right: 24px; bottom: 90px; text-align: right; }
+  #speed-val { font-family: 'Orbitron', sans-serif; font-size: 1.8rem; font-weight: 700; color: var(--neon-cyan); text-shadow: 0 0 15px var(--neon-cyan); line-height: 1; }
+  #speed-unit { font-size: 0.55rem; letter-spacing: 3px; color: rgba(0,255,231,0.5); }
+
+  /* Scanlines */
+  #scanlines {
+    position: fixed; inset: 0;
+    background: repeating-linear-gradient(0deg, transparent, transparent 2px, rgba(0,0,0,0.03) 2px, rgba(0,0,0,0.03) 4px);
+    pointer-events: none; z-index: 5;
+  }
+
+  .corner { position: absolute; width: 30px; height: 30px; border-color: var(--neon-cyan); border-style: solid; opacity: 0.4; }
+  .corner.tl { top: 8px; left: 8px; border-width: 1px 0 0 1px; }
+  .corner.tr { top: 8px; right: 8px; border-width: 1px 1px 0 0; }
+  .corner.bl { bottom: 8px; left: 8px; border-width: 0 0 1px 1px; }
+  .corner.br { bottom: 8px; right: 8px; border-width: 0 1px 1px 0; }
+
+  /* Object info */
+  #object-info {
+    position: absolute;
+    top: 50%; right: 30px;
+    transform: translateY(-50%);
+    background: var(--panel-bg);
+    border: 1px solid var(--border);
+    padding: 12px 18px;
+    font-size: 0.65rem; letter-spacing: 2px; line-height: 2;
+    color: rgba(0,255,231,0.8);
+    max-width: 180px;
+    opacity: 0; transition: opacity 0.4s;
+    box-shadow: 0 0 20px rgba(0,255,231,0.1);
+  }
+  #object-info .obj-title { font-family: 'Orbitron', sans-serif; font-size: 0.7rem; color: var(--neon-gold); margin-bottom: 4px; }
+
+  /* Game Over */
+  #game-over {
+    position: fixed; inset: 0;
+    background: rgba(2,4,8,0.95);
+    z-index: 200;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 24px;
+  }
+  #game-over-title { font-family: 'Orbitron', sans-serif; font-size: 3rem; font-weight: 900; letter-spacing: 8px; color: var(--neon-pink); text-shadow: 0 0 40px var(--neon-pink); }
+  #game-over-stats { font-size: 0.7rem; letter-spacing: 3px; color: rgba(0,255,231,0.6); text-align: center; line-height: 2; }
+  #respawn-btn { margin-top: 20px; padding: 12px 40px; background: transparent; border: 1px solid var(--neon-pink); color: var(--neon-pink); font-family: 'Orbitron', sans-serif; font-size: 0.75rem; letter-spacing: 5px; cursor: pointer; pointer-events: all; transition: all 0.3s; }
+  #respawn-btn:hover { background: rgba(255,0,110,0.1); box-shadow: 0 0 30px rgba(255,0,110,0.4); }
+
+  /* Terminal */
+  #terminal-screen { position: fixed; inset: 0; background: rgba(2,4,8,0.95); z-index: 150; display: none; flex-direction: column; align-items: center; justify-content: center; padding: 40px; }
+  #terminal-content { max-width: 600px; background: var(--panel-bg); border: 2px solid var(--neon-cyan); padding: 24px; box-shadow: 0 0 40px rgba(0,255,231,0.3); }
+  #terminal-header { font-family: 'Orbitron', sans-serif; font-size: 1rem; color: var(--neon-cyan); letter-spacing: 4px; margin-bottom: 16px; text-shadow: 0 0 15px var(--neon-cyan); }
+  #terminal-text { font-size: 0.7rem; letter-spacing: 1px; color: rgba(0,255,231,0.8); line-height: 1.8; white-space: pre-line; }
+  #terminal-close { margin-top: 20px; padding: 8px 24px; background: transparent; border: 1px solid var(--neon-cyan); color: var(--neon-cyan); font-family: 'Orbitron', sans-serif; font-size: 0.65rem; letter-spacing: 3px; cursor: pointer; pointer-events: all; transition: all 0.3s; }
+  #terminal-close:hover { background: rgba(0,255,231,0.1); }
+
+  /* Upgrade notification */
+  .upgrade-notification { position: absolute; top: 120px; left: 50%; transform: translateX(-50%); background: var(--panel-bg); border: 1px solid var(--neon-gold); padding: 12px 24px; font-family: 'Orbitron', sans-serif; font-size: 0.7rem; color: var(--neon-gold); letter-spacing: 3px; opacity: 0; transition: opacity 0.4s; box-shadow: 0 0 30px rgba(255,215,0,0.3); }
+
+  /* Predator alert */
+  #predator-alert {
+    position: absolute;
+    top: 160px; left: 50%;
+    transform: translateX(-50%);
+    font-family: 'Orbitron', sans-serif;
+    font-size: 0.65rem; letter-spacing: 4px;
+    color: var(--neon-pink);
+    text-shadow: 0 0 15px var(--neon-pink);
+    opacity: 0; transition: opacity 0.3s;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+  #predator-alert.visible { opacity: 1; }
+
+  /* Damage vignette */
+  #damage-vignette {
+    position: fixed; inset: 0;
+    background: radial-gradient(ellipse at center, transparent 50%, rgba(255,0,110,0.35) 100%);
+    pointer-events: none; z-index: 7;
+    opacity: 0; transition: opacity 0.15s;
+  }
+  #damage-vignette.active { opacity: 1; }
+
+  /* SEABED mission indicator */
+  #seabed-indicator {
+    position: absolute;
+    bottom: 160px; left: 50%;
+    transform: translateX(-50%);
+    font-size: 0.6rem; letter-spacing: 3px;
+    color: #4488ff;
+    opacity: 0; transition: opacity 0.4s;
+    text-align: center;
+  }
+  #seabed-indicator.visible { opacity: 1; }
+</style>
+</head>
+<body>
+
+<div id="splash">
+  <div id="splash-title">VOIDWALKER</div>
+  <div id="splash-sub">APEX EDITION</div>
+  <div id="splash-edition">◈ FAUNA UPDATE · AQUATIC SYSTEMS ◈</div>
+  <button id="start-btn" onclick="GameManager.startGame()">INITIALIZE</button>
+  <div id="splash-hint">WASD · MOUSE · SHIFT · SPACE · E · F</div>
+</div>
+
+<!-- Underwater FX -->
+<div id="underwater-overlay"></div>
+<div id="underwater-vignette"></div>
+<div id="bubble-container"></div>
+<div id="damage-vignette"></div>
+<div id="fade-overlay"></div>
+
+<div id="scanlines"></div>
+<div id="canvas-container"></div>
+
+<div id="hud">
+  <div class="corner tl"></div>
+  <div class="corner tr"></div>
+  <div class="corner bl"></div>
+  <div class="corner br"></div>
+
+  <div id="topbar">
+    <div id="game-title">VOIDWALKER</div>
+    <div id="coords">X: 0 &nbsp; Z: 0 &nbsp; Y: 0</div>
+    <div id="time-display">DAY 01 · 06:00</div>
+  </div>
+
+  <div id="compass">
+    <div id="compass-needle"></div>
+    <span style="position:absolute; left: 10px;">W</span>
+    <span style="position:absolute; right: 10px;">E</span>
+    <span>N</span>
+  </div>
+
+  <div id="level-display">
+    <div id="level-text">LEVEL 1</div>
+    <div id="xp-bar"><div id="xp-fill"></div></div>
+  </div>
+
+  <div id="kill-counter">
+    <div id="kill-counter-label">NEUTRALIZED</div>
+    <div id="kill-counter-val">0</div>
+  </div>
+
+  <div id="depth-gauge">
+    <div id="depth-gauge-label">DEPTH</div>
+    <div id="depth-gauge-val">0.0m</div>
+  </div>
+
+  <div id="water-mode">◈ LIQUID MODE ACTIVE ◈</div>
+
+  <div id="mission-tracker">
+    <div id="mission-title">MISSION</div>
+    <div id="mission-objectives"></div>
+  </div>
+
+  <div id="crosshair"></div>
+  <div id="notification"></div>
+  <div id="predator-alert">⚠ PREDATOR DETECTED</div>
+
+  <div class="upgrade-notification" id="upgrade-notif"></div>
+
+  <div id="controls">
+    W A S D &nbsp;· MOVE<br>
+    MOUSE &nbsp;&nbsp;· LOOK<br>
+    SHIFT &nbsp;&nbsp;· SPRINT / DIVE<br>
+    SPACE &nbsp;&nbsp;· JUMP / ASCEND<br>
+    E &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;· INTERACT / NEUTRALIZE<br>
+    F &nbsp;&nbsp;&nbsp;&nbsp;&nbsp;&nbsp;· FLASHLIGHT<br>
+  </div>
+
+  <div id="seabed-indicator">▼ DESCEND TO SEABED ▼</div>
+
+  <div id="speed-indicator">
+    <div id="speed-val">0</div>
+    <div id="speed-unit">KM/H</div>
+  </div>
+
+  <div id="bottom-hud">
+    <div id="vitals">
+      <div class="bar-row" id="health-bar">
+        <span class="bar-label hp">HP</span>
+        <div class="bar-track"><div class="bar-fill" id="hp-fill" style="width:100%"></div></div>
+        <span id="hp-val" style="font-size:0.6rem">100</span>
+      </div>
+      <div class="bar-row" id="stamina-bar">
+        <span class="bar-label sp">SP</span>
+        <div class="bar-track"><div class="bar-fill" id="sp-fill" style="width:100%"></div></div>
+        <span id="sp-val" style="font-size:0.6rem">100</span>
+      </div>
+      <div class="bar-row" id="oxygen-bar">
+        <span class="bar-label ox">O2</span>
+        <div class="bar-track"><div class="bar-fill" id="ox-fill" style="width:100%"></div></div>
+        <span id="ox-val" style="font-size:0.6rem">100</span>
+      </div>
+    </div>
+
+    <div id="minimap-container">
+      <div id="minimap"><canvas id="minimap-canvas" width="130" height="130"></canvas></div>
+      <div id="minimap-label">RADAR</div>
+    </div>
+  </div>
+
+  <div id="object-info">
+    <div class="obj-title" id="obj-title">ARTIFACT</div>
+    <div id="obj-desc">Press E</div>
+  </div>
+</div>
+
+<div id="game-over">
+  <div id="game-over-title">VOID CONSUMED</div>
+  <div id="game-over-stats"></div>
+  <button id="respawn-btn" onclick="GameManager.respawn()">SYSTEM REBOOT</button>
+</div>
+
+<div id="terminal-screen">
+  <div id="terminal-content">
+    <div id="terminal-header">DATA TERMINAL</div>
+    <div id="terminal-text"></div>
+    <button id="terminal-close" onclick="UIManager.closeTerminal()">CLOSE [ESC]</button>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+
+// ============================================================
+// CLOCK
+// ============================================================
+const Clock = new THREE.Clock();
+
+// ============================================================
+// GAME STATE
+// ============================================================
+const GameState = {
+  started: false,
+  health: 100, maxHealth: 100,
+  stamina: 100, maxStamina: 100,
+  oxygen: 100, maxOxygen: 100,
+  speed: 0,
+  day: 1,
+  timeOfDay: 0.25,
+  flashlight: false,
+  jumping: false,
+  sprinting: false,
+  underwater: false,
+  seabedReached: false,
+  nearObject: null,
+  nearPredator: null,
+  artifacts: [],
+  terminals: [],
+  voidHazards: [],
+  voidStalkers: [],   // land animals
+  voidSharks: [],     // water predators
+  killCount: 0,
+  
+  level: 1,
+  xp: 0,
+  xpToNextLevel: 100,
+  upgrades: {
+    sprintDuration: 1.0,
+    flashlightRange: 1.0,
+    healthRegen: false,
+    voidResistance: 0
+  },
+  currentMission: null,
+  completedMissions: [],
+};
+
+// ============================================================
+// INPUT HANDLER
+// ============================================================
+const InputHandler = {
+  keys: {},
+  pointerLocked: false,
+  mouseX: 0,
+  mouseY: 0,
+
+  init() {
+    document.addEventListener('keydown', e => { this.keys[e.code] = true; this.handleKeyPress(e); });
+    document.addEventListener('keyup', e => this.keys[e.code] = false);
+    document.addEventListener('mousemove', e => this.handleMouseMove(e));
+
+    WorldGenerator.renderer.domElement.addEventListener('click', () => {
+      if (GameState.started) WorldGenerator.renderer.domElement.requestPointerLock();
+    });
+
+    document.addEventListener('pointerlockchange', () => {
+      this.pointerLocked = document.pointerLockElement === WorldGenerator.renderer.domElement;
+    });
+  },
+
+  handleMouseMove(e) {
+    if (!this.pointerLocked) return;
+    this.mouseX = e.movementX;
+    this.mouseY = e.movementY;
+  },
+
+  handleKeyPress(e) {
+    if (!GameState.started) return;
+
+    if (e.code === 'KeyF') {
+      GameState.flashlight = !GameState.flashlight;
+      const range = 20 * GameState.upgrades.flashlightRange;
+      WorldGenerator.flashlight.distance = GameState.flashlight ? range : 0;
+      WorldGenerator.flashlight.intensity = GameState.flashlight ? 2.5 : 0;
+      UIManager.showNotification(GameState.flashlight ? 'FLASHLIGHT ON' : 'FLASHLIGHT OFF');
+    }
+
+    if (e.code === 'KeyE') {
+      if (GameState.nearPredator) {
+        FaunaManager.neutralizePredator(GameState.nearPredator);
+      } else if (GameState.nearObject) {
+        if (GameState.nearObject.type === 'artifact') {
+          GameManager.collectArtifact(GameState.nearObject);
+        } else if (GameState.nearObject.type === 'terminal') {
+          UIManager.showTerminal(GameState.nearObject);
+        }
+      }
+    }
+
+    if (e.code === 'Escape') UIManager.closeTerminal();
+  },
+
+  isPressed(code) { return this.keys[code] || false; }
+};
+
+// ============================================================
+// WORLD GENERATOR
+// ============================================================
+const WorldGenerator = {
+  scene: null, camera: null, renderer: null,
+  ambientLight: null, sunLight: null, moonLight: null, flashlight: null,
+  flashlightTarget: null,
+  terrain: null, water: null, sky: null, stars: null, skyMat: null,
+  voidDust: null,
+  WORLD: 300, playerHeight: 1.7,
+  WATER_Y: 0.4,
+
+  init() {
+    this.scene = new THREE.Scene();
+    this.camera = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 2000);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true });
+    this.renderer.setSize(innerWidth, innerHeight);
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 0.8;
+    this.renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    document.getElementById('canvas-container').appendChild(this.renderer.domElement);
+
+    this.setupLighting();
+    this.setupSky();
+    this.generateTerrain();
+    this.generateWater();
+    this.populateWorld();
+    this.setupWeather();
+    this.camera.position.set(0, this.playerHeight, 0);
+  },
+
+  setupLighting() {
+    this.ambientLight = new THREE.AmbientLight(0x111133, 0.4);
+    this.scene.add(this.ambientLight);
+
+    this.sunLight = new THREE.DirectionalLight(0xfff5e0, 1.5);
+    this.sunLight.position.set(100, 150, 100);
+    this.sunLight.castShadow = true;
+    this.sunLight.shadow.mapSize.set(2048, 2048);
+    this.sunLight.shadow.camera.near = 0.1;
+    this.sunLight.shadow.camera.far = 800;
+    this.sunLight.shadow.camera.left = -200;
+    this.sunLight.shadow.camera.right = 200;
+    this.sunLight.shadow.camera.top = 200;
+    this.sunLight.shadow.camera.bottom = -200;
+    this.scene.add(this.sunLight);
+
+    this.moonLight = new THREE.DirectionalLight(0x4466bb, 0.3);
+    this.moonLight.position.set(-100, 100, -100);
+    this.scene.add(this.moonLight);
+
+    // === FIXED FLASHLIGHT: Target anchored to camera, pointing forward ===
+    this.flashlightTarget = new THREE.Object3D();
+    this.flashlightTarget.position.set(0, 0, -1); // Forward in camera space
+    this.camera.add(this.flashlightTarget);
+
+    this.flashlight = new THREE.SpotLight(0xffffff, 0, 0, Math.PI * 0.15, 0.3, 1.5);
+    this.flashlight.castShadow = false;
+    this.camera.add(this.flashlight);
+    this.flashlight.target = this.flashlightTarget;
+
+    this.scene.add(this.camera); // Camera added to scene so children render correctly
+
+    this.scene.fog = new THREE.FogExp2(0x060812, 0.006);
+  },
+
+  setupSky() {
+    const skyGeo = new THREE.SphereGeometry(1000, 32, 16);
+    this.skyMat = new THREE.ShaderMaterial({
+      side: THREE.BackSide,
+      uniforms: {
+        topColor: { value: new THREE.Color(0x020510) },
+        bottomColor: { value: new THREE.Color(0x0a1530) },
+        offset: { value: 20 },
+        exponent: { value: 0.4 }
+      },
+      vertexShader: `
+        varying vec3 vWorldPos;
+        void main() { vWorldPos = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }
+      `,
+      fragmentShader: `
+        uniform vec3 topColor, bottomColor; uniform float offset, exponent; varying vec3 vWorldPos;
+        void main() { float h = normalize(vWorldPos + vec3(0,offset,0)).y; gl_FragColor = vec4(mix(bottomColor,topColor,max(pow(max(h,0.0),exponent),0.0)),1.0); }
+      `
+    });
+    this.sky = new THREE.Mesh(skyGeo, this.skyMat);
+    this.scene.add(this.sky);
+
+    const starGeo = new THREE.BufferGeometry();
+    const starCount = 3000;
+    const starPos = new Float32Array(starCount * 3);
+    for (let i = 0; i < starCount * 3; i++) starPos[i] = (Math.random() - 0.5) * 1800;
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+    this.stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.8, transparent: true, opacity: 0.8 }));
+    this.scene.add(this.stars);
+  },
+
+  noise(x, z, freq, amp) {
+    return Math.sin(x * freq) * Math.cos(z * freq * 0.7) * amp
+         + Math.sin(x * freq * 2.1 + 0.3) * Math.cos(z * freq * 1.5) * amp * 0.5
+         + Math.sin(x * freq * 0.4 + 1.7) * Math.cos(z * freq * 0.3 + 0.8) * amp * 0.25;
+  },
+
+  getHeight(x, z) {
+    const h = this.noise(x, z, 0.03, 8) + this.noise(x, z, 0.07, 3) + this.noise(x, z, 0.15, 1.2);
+    const dist = Math.sqrt(x*x + z*z);
+    return h * (1 - Math.max(0, 1 - dist / 30));
+  },
+
+  generateTerrain() {
+    const segs = 150;
+    const geo = new THREE.PlaneGeometry(this.WORLD, this.WORLD, segs, segs);
+    geo.rotateX(-Math.PI / 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      pos.setY(i, this.getHeight(pos.getX(i), pos.getZ(i)));
+    }
+    geo.computeVertexNormals();
+
+    const mat = new THREE.MeshStandardMaterial({ color: 0x1a2a15, roughness: 0.95, metalness: 0.0 });
+    const colors = new Float32Array(pos.count * 3);
+    for (let i = 0; i < pos.count; i++) {
+      const y = pos.getY(i);
+      let r, g, b;
+      if (y < 0.5)      { r = 0.05; g = 0.1;  b = 0.05; }
+      else if (y < 3)   { r = 0.1;  g = 0.2;  b = 0.08; }
+      else if (y < 6)   { r = 0.2;  g = 0.18; b = 0.12; }
+      else               { r = 0.35; g = 0.33; b = 0.3;  }
+      colors[i*3] = r; colors[i*3+1] = g; colors[i*3+2] = b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    mat.vertexColors = true;
+    this.terrain = new THREE.Mesh(geo, mat);
+    this.terrain.receiveShadow = true;
+    this.scene.add(this.terrain);
+  },
+
+  generateWater() {
+    const geo = new THREE.PlaneGeometry(this.WORLD, this.WORLD, 1, 1);
+    geo.rotateX(-Math.PI / 2);
+    const mat = new THREE.MeshStandardMaterial({
+      color: 0x003366, roughness: 0.1, metalness: 0.5, transparent: true, opacity: 0.75
+    });
+    this.water = new THREE.Mesh(geo, mat);
+    this.water.position.y = this.WATER_Y;
+    this.scene.add(this.water);
+  },
+
+  populateWorld() {
+    this.generateTrees(400);
+    this.generateRocks(120);
+    this.generateArtifacts(12);
+    this.generateBuildings();
+    this.generateTerminals();
+    this.generateVoidHazards();
+    FaunaManager.spawnLandCreatures();
+    FaunaManager.spawnAquaticPredators();
+  },
+
+  generateTrees(count) {
+    const g = new THREE.Group();
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 15 + Math.random() * 135;
+      const x = Math.cos(angle) * dist;
+      const z = Math.sin(angle) * dist;
+      const h = this.getHeight(x, z);
+      if (h < 0.8 || h > 9) continue;
+      const tg = new THREE.Group();
+      tg.position.set(x, h, z);
+      const trunkH = 2 + Math.random() * 3;
+      const trunk = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.25, trunkH, 6),
+        new THREE.MeshStandardMaterial({ color: 0x3d2b1f, roughness: 1 })
+      );
+      trunk.position.y = trunkH / 2;
+      trunk.castShadow = true;
+      tg.add(trunk);
+      const fColors = [0x1a4a1a, 0x1d5a1a, 0x234a1a, 0x16541a];
+      const layers = 3 + Math.floor(Math.random() * 2);
+      for (let j = 0; j < layers; j++) {
+        const fol = new THREE.Mesh(
+          new THREE.ConeGeometry(1.2 - j * 0.2, 1.6, 7),
+          new THREE.MeshStandardMaterial({ color: fColors[Math.floor(Math.random() * fColors.length)], roughness: 0.9 })
+        );
+        fol.position.y = trunkH + j * 1.1;
+        fol.castShadow = true;
+        tg.add(fol);
+      }
+      g.add(tg);
+    }
+    this.scene.add(g);
+  },
+
+  generateRocks(count) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = Math.random() * 140;
+      const x = Math.cos(angle) * dist, z = Math.sin(angle) * dist;
+      const h = this.getHeight(x, z);
+      if (h < 0.5) continue;
+      const size = 0.4 + Math.random() * 1.2;
+      const geo = new THREE.DodecahedronGeometry(size * (0.7 + Math.random() * 0.6), 0);
+      const p = geo.attributes.position;
+      for (let j = 0; j < p.count; j++) {
+        p.setX(j, p.getX(j) * (0.85 + Math.random() * 0.3));
+        p.setY(j, p.getY(j) * (0.7 + Math.random() * 0.4));
+        p.setZ(j, p.getZ(j) * (0.85 + Math.random() * 0.3));
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0x4a4a52, roughness: 0.9, metalness: 0.1 }));
+      mesh.position.set(x, h + size * 0.3, z);
+      mesh.rotation.y = Math.random() * Math.PI * 2;
+      mesh.castShadow = true;
+      this.scene.add(mesh);
+    }
+  },
+
+  generateArtifacts(count) {
+    const mat = new THREE.MeshStandardMaterial({ color: 0xffd700, emissive: 0xffd700, emissiveIntensity: 0.6, roughness: 0.2, metalness: 0.9 });
+    const geos = [new THREE.OctahedronGeometry(0.4), new THREE.TetrahedronGeometry(0.4), new THREE.IcosahedronGeometry(0.35)];
+    for (let i = 0; i < count; i++) {
+      const angle = (i / count) * Math.PI * 2;
+      const dist = 20 + Math.random() * 100;
+      const x = Math.cos(angle) * dist, z = Math.sin(angle) * dist;
+      const y = this.getHeight(x, z) + 1.5;
+      const mesh = new THREE.Mesh(geos[i % 3], mat.clone());
+      mesh.position.set(x, y, z);
+      mesh.castShadow = true;
+      const light = new THREE.PointLight(0xffd700, 0.8, 6);
+      light.position.copy(mesh.position);
+      this.scene.add(light); this.scene.add(mesh);
+      GameState.artifacts.push({ mesh, light, collected: false, type: 'artifact', baseY: y });
+    }
+  },
+
+  generateBuildings() {
+    const buildings = [
+      { x: -30, z: -30, w: 6, h: 5, d: 4, color: 0x2a2a3a },
+      { x: -30, z: -36, w: 3, h: 3, d: 3, color: 0x222230 },
+      { x: 50, z: 50, w: 8, h: 7, d: 6, color: 0x1a2a2a },
+      { x: 80, z: -20, w: 5, h: 4, d: 5, color: 0x252535 }
+    ];
+    buildings.forEach(b => {
+      const yBase = this.getHeight(b.x, b.z);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(b.w, b.h, b.d),
+        new THREE.MeshStandardMaterial({ color: b.color, roughness: 0.7, metalness: 0.2 })
+      );
+      mesh.position.set(b.x, yBase + b.h / 2, b.z);
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      this.scene.add(mesh);
+    });
+  },
+
+  generateTerminals() {
+    const data = [
+      { x: -25, z: -25, title: "SYSTEM LOG 01", text: "Welcome to VOIDWALKER APEX protocol.\n\nYour mission: Collect power cells scattered across this sector.\n\nBEWARE: Void-Stalkers patrol the land. Void-Sharks patrol the depths.\n\nEnter the water — explore the seabed. The void is watching." },
+      { x: 40, z: 40, title: "RESEARCH NOTE", text: "Day 147: The fauna in this sector have been corrupted by void energy.\n\nVoid-Stalkers wander the terrain. Avoid them or neutralize them with [E].\n\nVoid-Sharks lurk below the waterline. Do NOT remain still underwater.\n\nWe've located a power cell on the seabed. Reach it before convergence." },
+      { x: -60, z: 60, title: "ENCRYPTED LOG", text: "They told us this sector was abandoned. They lied.\n\nThe artifacts — they're not power sources. They're keys.\n\nKeys to what, I still don't know. But I intend to find out.\n\nNeutralize 3 predators and the path forward will open." }
+    ];
+    data.forEach(d => {
+      const y = this.getHeight(d.x, d.z);
+      const mesh = new THREE.Mesh(
+        new THREE.BoxGeometry(0.8, 1.2, 0.4),
+        new THREE.MeshStandardMaterial({ color: 0x1a3a4a, emissive: 0x00ffe7, emissiveIntensity: 0.3, roughness: 0.5, metalness: 0.7 })
+      );
+      mesh.position.set(d.x, y + 0.6, d.z);
+      this.scene.add(mesh);
+      const screen = new THREE.Mesh(
+        new THREE.PlaneGeometry(0.6, 0.8),
+        new THREE.MeshStandardMaterial({ color: 0x00ffe7, emissive: 0x00ffe7, emissiveIntensity: 0.8 })
+      );
+      screen.position.set(d.x, y + 0.6, d.z + 0.21);
+      this.scene.add(screen);
+      const light = new THREE.PointLight(0x00ffe7, 0.5, 4);
+      light.position.set(d.x, y + 0.6, d.z);
+      this.scene.add(light);
+      GameState.terminals.push({ mesh, screen, light, type: 'terminal', title: d.title, text: d.text, accessed: false });
+    });
+  },
+
+  generateVoidHazards() {
+    for (let i = 0; i < 5; i++) {
+      const angle = (i / 5) * Math.PI * 2 + Math.random();
+      const dist = 40 + Math.random() * 80;
+      const x = Math.cos(angle) * dist, z = Math.sin(angle) * dist;
+      const y = this.getHeight(x, z);
+      const mesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(6, 6, 0.5, 32),
+        new THREE.MeshStandardMaterial({ color: 0x330033, emissive: 0x660066, emissiveIntensity: 0.5, transparent: true, opacity: 0.6 })
+      );
+      mesh.position.set(x, y + 0.25, z);
+      this.scene.add(mesh);
+      const light = new THREE.PointLight(0xff00ff, 0.4, 10);
+      light.position.set(x, y + 1, z);
+      this.scene.add(light);
+      GameState.voidHazards.push({ mesh, light, radius: 6 });
+    }
+  },
+
+  setupWeather() {
+    const count = 2000;
+    const geo = new THREE.BufferGeometry();
+    const pos = new Float32Array(count * 3);
+    const vel = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      pos[i*3] = (Math.random()-0.5)*200;
+      pos[i*3+1] = Math.random()*100;
+      pos[i*3+2] = (Math.random()-0.5)*200;
+      vel[i*3] = (Math.random()-0.5)*0.5;
+      vel[i*3+1] = -Math.random()*0.3;
+      vel[i*3+2] = (Math.random()-0.5)*0.5;
+    }
+    geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute('velocity', new THREE.BufferAttribute(vel, 3));
+    this.voidDust = new THREE.Points(geo, new THREE.PointsMaterial({ color: 0x8888ff, size: 0.15, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending }));
+    this.scene.add(this.voidDust);
+  },
+
+  updateWeather(delta) {
+    if (!this.voidDust) return;
+    const pos = this.voidDust.geometry.attributes.position.array;
+    const vel = this.voidDust.geometry.attributes.velocity.array;
+    for (let i = 0; i < pos.length; i += 3) {
+      pos[i] += vel[i] * delta * 10;
+      pos[i+1] += vel[i+1] * delta * 10;
+      pos[i+2] += vel[i+2] * delta * 10;
+      if (pos[i+1] < 0) pos[i+1] = 100;
+      if (Math.abs(pos[i]) > 100) pos[i] = (Math.random()-0.5)*200;
+      if (Math.abs(pos[i+2]) > 100) pos[i+2] = (Math.random()-0.5)*200;
+    }
+    this.voidDust.geometry.attributes.position.needsUpdate = true;
+    const nightFactor = 1 - Math.max(0, Math.sin(GameState.timeOfDay * Math.PI * 2));
+    this.voidDust.material.opacity = 0.3 + nightFactor * 0.4;
+  }
+};
+
+// ============================================================
+// FAUNA MANAGER — Void-Stalkers & Void-Sharks
+// ============================================================
+const FaunaManager = {
+
+  STALK_DETECT_BASE: 12,
+  SHARK_DETECT_BASE: 12,
+  STALK_SPEED: 2.5,
+  SHARK_SPEED: 4.5,
+
+  spawnLandCreatures() {
+    const count = 12;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 25 + Math.random() * 100;
+      const x = Math.cos(angle) * dist;
+      const z = Math.sin(angle) * dist;
+      const h = WorldGenerator.getHeight(x, z);
+      if (h < 0.8) { i--; continue; }
+
+      // Body (box-based creature)
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(1.2, 0.6, 0.5),
+        new THREE.MeshStandardMaterial({ color: 0x3a1a3a, emissive: 0x220022, emissiveIntensity: 0.4, roughness: 0.8 })
+      );
+      // Head
+      const head = new THREE.Mesh(
+        new THREE.BoxGeometry(0.5, 0.45, 0.45),
+        new THREE.MeshStandardMaterial({ color: 0x4a1a3a, emissive: 0x440022, emissiveIntensity: 0.3, roughness: 0.8 })
+      );
+      head.position.set(0.7, 0.05, 0);
+
+      // Eyes (glow)
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0xff00ff, emissive: 0xff00ff, emissiveIntensity: 2 });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), eyeMat);
+      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 6), eyeMat);
+      eyeL.position.set(0.23, 0.08, 0.18);
+      eyeR.position.set(0.23, 0.08, -0.18);
+      head.add(eyeL); head.add(eyeR);
+
+      const group = new THREE.Group();
+      group.add(body);
+      group.add(head);
+      group.position.set(x, h + 0.3, z);
+      WorldGenerator.scene.add(group);
+
+      const light = new THREE.PointLight(0xaa00aa, 0.4, 3);
+      light.position.set(0, 0.5, 0);
+      group.add(light);
+
+      // Wander state
+      const stalker = {
+        group, body, light,
+        type: 'stalker',
+        hp: 1,
+        alive: true,
+        wanderAngle: Math.random() * Math.PI * 2,
+        wanderTimer: Math.random() * 4,
+        aggroTarget: false,
+        legPhase: Math.random() * Math.PI * 2,
+      };
+      GameState.voidStalkers.push(stalker);
+    }
+  },
+
+  spawnAquaticPredators() {
+    const count = 10;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const dist = 20 + Math.random() * 100;
+      const x = Math.cos(angle) * dist;
+      const z = Math.sin(angle) * dist;
+      const waterY = WorldGenerator.WATER_Y - 0.5 - Math.random() * 2;
+
+      // Shark body
+      const body = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.15, 0.35, 2.2, 8),
+        new THREE.MeshStandardMaterial({ color: 0x1a0a3a, emissive: 0x330066, emissiveIntensity: 0.5, roughness: 0.6, metalness: 0.3 })
+      );
+      body.rotation.z = Math.PI / 2;
+
+      // Fin
+      const fin = new THREE.Mesh(
+        new THREE.ConeGeometry(0.3, 0.6, 4),
+        new THREE.MeshStandardMaterial({ color: 0x220044, emissive: 0x440088, emissiveIntensity: 0.4 })
+      );
+      fin.position.set(0, 0.4, 0);
+      fin.rotation.z = 0.3;
+
+      // Eyes
+      const eyeMat = new THREE.MeshStandardMaterial({ color: 0x00ffff, emissive: 0x00ffff, emissiveIntensity: 3 });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), eyeMat);
+      const eyeR = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 6), eyeMat);
+      eyeL.position.set(0.9, 0.1, 0.12);
+      eyeR.position.set(0.9, 0.1, -0.12);
+      body.add(eyeL); body.add(eyeR);
+
+      const group = new THREE.Group();
+      group.add(body); group.add(fin);
+      group.position.set(x, waterY, z);
+      WorldGenerator.scene.add(group);
+
+      const light = new THREE.PointLight(0x0044ff, 0.5, 4);
+      light.position.set(0, 0, 0);
+      group.add(light);
+
+      const shark = {
+        group, body, light,
+        type: 'shark',
+        hp: 1,
+        alive: true,
+        wanderAngle: Math.random() * Math.PI * 2,
+        wanderTimer: Math.random() * 3,
+        aggroTarget: false,
+        baseY: waterY,
+        swimPhase: Math.random() * Math.PI * 2,
+      };
+      GameState.voidSharks.push(shark);
+    }
+  },
+
+  updateLandCreatures(delta, playerPos) {
+    const sprintFactor = (GameState.sprinting ? 2.0 : 1.0);
+    const detectRange = this.STALK_DETECT_BASE * sprintFactor;
+
+    let anyNear = false;
+
+    for (const stalker of GameState.voidStalkers) {
+      if (!stalker.alive) continue;
+
+      const dist = stalker.group.position.distanceTo(playerPos);
+      stalker.aggroTarget = dist < detectRange;
+
+      if (dist < detectRange * 0.5) anyNear = true;
+
+      if (stalker.aggroTarget) {
+        // Chase player
+        const dir = new THREE.Vector3().subVectors(playerPos, stalker.group.position).normalize();
+        dir.y = 0;
+        stalker.group.position.x += dir.x * this.STALK_SPEED * delta;
+        stalker.group.position.z += dir.z * this.STALK_SPEED * delta;
+        stalker.group.lookAt(playerPos.x, stalker.group.position.y, playerPos.z);
+        stalker.light.intensity = 0.7 + Math.sin(Date.now() * 0.01) * 0.3;
+      } else {
+        // Wander
+        stalker.wanderTimer -= delta;
+        if (stalker.wanderTimer <= 0) {
+          stalker.wanderAngle += (Math.random() - 0.5) * 1.5;
+          stalker.wanderTimer = 2 + Math.random() * 3;
+        }
+        stalker.group.position.x += Math.cos(stalker.wanderAngle) * this.STALK_SPEED * 0.4 * delta;
+        stalker.group.position.z += Math.sin(stalker.wanderAngle) * this.STALK_SPEED * 0.4 * delta;
+        stalker.light.intensity = 0.3;
+      }
+
+      // Snap to terrain height
+      const h = WorldGenerator.getHeight(stalker.group.position.x, stalker.group.position.z);
+      stalker.group.position.y = h + 0.3;
+
+      // Leg animation
+      stalker.legPhase += delta * 6 * (stalker.aggroTarget ? 2 : 0.8);
+      stalker.body.rotation.x = Math.sin(stalker.legPhase) * 0.15;
+
+      // Collision damage
+      if (dist < 1.2 && GameState.health > 0) {
+        GameState.health = Math.max(0, GameState.health - 15 * delta);
+        UIManager.flashDamage();
+      }
+    }
+
+    // Update predator alert
+    const alertEl = document.getElementById('predator-alert');
+    if (anyNear) {
+      alertEl.textContent = '⚠ STALKER CLOSING IN';
+      alertEl.classList.add('visible');
+    } else {
+      alertEl.classList.remove('visible');
+    }
+  },
+
+  updateAquaticPredators(delta, playerPos) {
+    const sprintFactor = (GameState.sprinting ? 2.0 : 1.0);
+    const detectRange = this.SHARK_DETECT_BASE * sprintFactor;
+    let sharkAlert = false;
+
+    for (const shark of GameState.voidSharks) {
+      if (!shark.alive) continue;
+
+      // Swim undulation
+      shark.swimPhase += delta * 3;
+      shark.group.position.y = shark.baseY + Math.sin(shark.swimPhase) * 0.3;
+      shark.body.rotation.y = Math.sin(shark.swimPhase * 0.7) * 0.2;
+
+      const dist = shark.group.position.distanceTo(playerPos);
+      const playerUnder = playerPos.y < WorldGenerator.WATER_Y;
+
+      // Only aggro if player is in water
+      shark.aggroTarget = playerUnder && dist < detectRange;
+
+      if (shark.aggroTarget) {
+        sharkAlert = true;
+        shark.group.lookAt(playerPos);
+        const dir = new THREE.Vector3().subVectors(playerPos, shark.group.position).normalize();
+        shark.group.position.add(dir.multiplyScalar(this.SHARK_SPEED * delta));
+        shark.baseY = shark.group.position.y;
+        shark.light.intensity = 1.0 + Math.sin(Date.now() * 0.015) * 0.5;
+        shark.light.color.set(0x0088ff);
+      } else {
+        // Patrol wander
+        shark.wanderTimer -= delta;
+        if (shark.wanderTimer <= 0) {
+          shark.wanderAngle += (Math.random() - 0.5) * 2;
+          shark.wanderTimer = 2 + Math.random() * 4;
+        }
+        shark.group.position.x += Math.cos(shark.wanderAngle) * 2 * delta;
+        shark.group.position.z += Math.sin(shark.wanderAngle) * 2 * delta;
+        shark.group.rotation.y = shark.wanderAngle + Math.PI / 2;
+        shark.light.intensity = 0.3;
+        shark.light.color.set(0x0044ff);
+      }
+
+      // Bite collision
+      if (dist < 1.5 && playerUnder) {
+        GameState.health = Math.max(0, GameState.health - 20 * delta);
+        UIManager.flashDamage();
+      }
+    }
+
+    if (sharkAlert) {
+      const alertEl = document.getElementById('predator-alert');
+      alertEl.textContent = '⚠ VOID-SHARK DETECTED';
+      alertEl.classList.add('visible');
+    }
+  },
+
+  neutralizePredator(entity) {
+    if (!entity || !entity.alive) return;
+    entity.alive = false;
+    entity.group.visible = false;
+    GameState.killCount++;
+    document.getElementById('kill-counter-val').textContent = GameState.killCount;
+    UIManager.showNotification(`PREDATOR NEUTRALIZED · ${GameState.killCount} KILLS`);
+    GameManager.addXP(40);
+    MissionManager.onKill();
+  },
+
+  findNearestHostile(playerPos, range) {
+    let nearest = null;
+    let nearDist = range;
+
+    for (const s of GameState.voidStalkers) {
+      if (!s.alive) continue;
+      const d = s.group.position.distanceTo(playerPos);
+      if (d < nearDist) { nearDist = d; nearest = s; }
+    }
+    for (const s of GameState.voidSharks) {
+      if (!s.alive) continue;
+      const d = s.group.position.distanceTo(playerPos);
+      if (d < nearDist) { nearDist = d; nearest = s; }
+    }
+    return nearest;
+  }
+};
+
+// ============================================================
+// PLAYER CONTROLLER
+// ============================================================
+const PlayerController = {
+  velocity: new THREE.Vector3(),
+  direction: new THREE.Vector3(),
+  pitch: 0,
+  yaw: 0,
+  jumpVel: 0,
+  GRAVITY: -15,
+  bobTime: 0,
+  currentSpeed: 0,
+  baseFOV: 75,
+
+  update(delta) {
+    if (!GameState.started) return;
+
+    this.yaw -= InputHandler.mouseX * 0.002;
+    this.pitch -= InputHandler.mouseY * 0.002;
+    this.pitch = Math.max(-Math.PI / 2.2, Math.min(Math.PI / 2.2, this.pitch));
+    InputHandler.mouseX = 0;
+    InputHandler.mouseY = 0;
+
+    const cam = WorldGenerator.camera;
+    const waterY = WorldGenerator.WATER_Y;
+    const isSubmerged = cam.position.y < waterY;
+    GameState.underwater = isSubmerged;
+
+    // Sprinting
+    const isSprinting = InputHandler.isPressed('ShiftLeft') && GameState.stamina > 0;
+    GameState.sprinting = isSprinting;
+
+    if (isSubmerged) {
+      // === LIQUID MODE ===
+      this.updateLiquidMode(delta, isSprinting);
+    } else {
+      // === LAND MODE ===
+      this.updateLandMode(delta, isSprinting);
+    }
+
+    // Clamp to world
+    const halfW = WorldGenerator.WORLD / 2 - 2;
+    cam.position.x = Math.max(-halfW, Math.min(halfW, cam.position.x));
+    cam.position.z = Math.max(-halfW, Math.min(halfW, cam.position.z));
+
+    // Camera rotation
+    cam.rotation.order = 'YXZ';
+    cam.rotation.y = this.yaw;
+    cam.rotation.x = this.pitch;
+  },
+
+  updateLandMode(delta, isSprinting) {
+    const cam = WorldGenerator.camera;
+    const baseSpeed = 5;
+    const sprintMult = 1 + (GameState.upgrades.sprintDuration * 0.4);
+    const targetSpeed = isSprinting ? baseSpeed * 2.4 * sprintMult : baseSpeed;
+    this.currentSpeed += (targetSpeed - this.currentSpeed) * delta * 8;
+
+    // Stamina
+    const moving = InputHandler.isPressed('KeyW') || InputHandler.isPressed('KeyA') ||
+                   InputHandler.isPressed('KeyS') || InputHandler.isPressed('KeyD');
+    if (isSprinting && moving) {
+      GameState.stamina = Math.max(0, GameState.stamina - delta * 25);
+    } else {
+      GameState.stamina = Math.min(GameState.maxStamina, GameState.stamina + delta * 15);
+    }
+
+    // Direction
+    this.direction.set(0, 0, 0);
+    if (InputHandler.isPressed('KeyW')) this.direction.z -= 1;
+    if (InputHandler.isPressed('KeyS')) this.direction.z += 1;
+    if (InputHandler.isPressed('KeyA')) this.direction.x -= 1;
+    if (InputHandler.isPressed('KeyD')) this.direction.x += 1;
+    this.direction.normalize();
+
+    const moveDir = this.direction.clone().applyEuler(new THREE.Euler(0, this.yaw, 0));
+    this.velocity.x = moveDir.x * this.currentSpeed;
+    this.velocity.z = moveDir.z * this.currentSpeed;
+    GameState.speed = Math.sqrt(this.velocity.x ** 2 + this.velocity.z ** 2);
+
+    // Jump
+    if (InputHandler.isPressed('Space') && !GameState.jumping) {
+      GameState.jumping = true;
+      this.jumpVel = 7;
+    }
+    this.jumpVel += this.GRAVITY * delta;
+    cam.position.y += this.jumpVel * delta;
+
+    const groundY = WorldGenerator.getHeight(cam.position.x, cam.position.z) + WorldGenerator.playerHeight;
+    if (cam.position.y <= groundY) {
+      cam.position.y = groundY;
+      this.jumpVel = 0;
+      GameState.jumping = false;
+    }
+
+    cam.position.x += this.velocity.x * delta;
+    cam.position.z += this.velocity.z * delta;
+
+    // Camera bob
+    if (GameState.speed > 0.1 && !GameState.jumping) {
+      this.bobTime += delta * 10 * (GameState.speed / 5);
+      cam.position.y += Math.sin(this.bobTime) * 0.05 * (GameState.speed / 5);
+    }
+
+    // FOV
+    const targetFOV = isSprinting ? this.baseFOV + 10 : this.baseFOV;
+    cam.fov += (targetFOV - cam.fov) * delta * 5;
+    cam.updateProjectionMatrix();
+
+    // Oxygen recovery
+    GameState.oxygen = Math.min(GameState.maxOxygen, GameState.oxygen + delta * 20);
+  },
+
+  updateLiquidMode(delta, isSprinting) {
+    // === LIQUID MODE: reduced speed, vertical movement, no gravity ===
+    const cam = WorldGenerator.camera;
+    const liquidSpeed = 5 * 0.6; // 40% reduction
+
+    this.direction.set(0, 0, 0);
+    if (InputHandler.isPressed('KeyW')) this.direction.z -= 1;
+    if (InputHandler.isPressed('KeyS')) this.direction.z += 1;
+    if (InputHandler.isPressed('KeyA')) this.direction.x -= 1;
+    if (InputHandler.isPressed('KeyD')) this.direction.x += 1;
+
+    // Vertical movement
+    let vertDir = 0;
+    if (InputHandler.isPressed('Space'))     vertDir = 1;   // Ascend
+    if (InputHandler.isPressed('ShiftLeft')) vertDir = -1;  // Dive
+
+    this.direction.normalize();
+    const moveDir = this.direction.clone().applyEuler(new THREE.Euler(0, this.yaw, 0));
+
+    // Smooth drift
+    this.velocity.x += (moveDir.x * liquidSpeed - this.velocity.x) * delta * 4;
+    this.velocity.z += (moveDir.z * liquidSpeed - this.velocity.z) * delta * 4;
+    this.velocity.y += (vertDir * liquidSpeed * 0.8 - this.velocity.y) * delta * 4;
+
+    cam.position.x += this.velocity.x * delta;
+    cam.position.y += this.velocity.y * delta;
+    cam.position.z += this.velocity.z * delta;
+
+    GameState.speed = Math.sqrt(this.velocity.x ** 2 + this.velocity.z ** 2);
+
+    // Clamp above seabed
+    const groundY = WorldGenerator.getHeight(cam.position.x, cam.position.z) + 0.5;
+    if (cam.position.y < groundY) {
+      cam.position.y = groundY;
+      this.velocity.y = 0;
+      // Check seabed mission
+      if (!GameState.seabedReached) {
+        GameState.seabedReached = true;
+        MissionManager.onSeabedReached();
+      }
+    }
+
+    // FOV underwater
+    cam.fov += (70 - cam.fov) * delta * 5;
+    cam.updateProjectionMatrix();
+
+    // Stamina recover normally
+    GameState.stamina = Math.min(GameState.maxStamina, GameState.stamina + delta * 5);
+
+    // Oxygen drain
+    GameState.oxygen = Math.max(0, GameState.oxygen - delta * 8);
+    if (GameState.oxygen <= 0) {
+      GameState.health = Math.max(0, GameState.health - delta * 12);
+      UIManager.flashDamage();
+    }
+  }
+};
+
+// ============================================================
+// MISSION MANAGER
+// ============================================================
+const MissionManager = {
+  missions: [],
+
+  init() {
+    this.missions = [
+      {
+        id: 'tutorial',
+        title: 'SYSTEM INITIALIZATION',
+        objectives: [
+          { text: 'Find a Data Terminal', completed: false, key: 'terminal1' },
+          { text: 'Collect your first Power Cell', completed: false, key: 'artifact1' },
+          { text: 'Reach the Seabed', completed: false, key: 'seabed' }
+        ],
+        completed: false
+      },
+      {
+        id: 'predator',
+        title: 'APEX PREDATOR PROTOCOL',
+        objectives: [
+          { text: 'Neutralize 3 predators [E]', completed: false, key: 'kill3' },
+          { text: 'Collect 5 Power Cells', completed: false, key: 'artifact5' },
+          { text: 'Access all Data Terminals', completed: false, key: 'terminals3' }
+        ],
+        completed: false,
+        locked: true
+      }
+    ];
+    GameState.currentMission = this.missions[0];
+  },
+
+  onKill() { this.checkObjectives(); },
+  onSeabedReached() {
+    UIManager.showNotification('SEABED REACHED — MISSION OBJECTIVE COMPLETE');
+    this.checkObjectives();
+  },
+
+  checkObjectives() {
+    if (!GameState.currentMission) return;
+    const m = GameState.currentMission;
+    const collected = GameState.artifacts.filter(a => a.collected).length;
+    const terminals = GameState.terminals.filter(t => t.accessed).length;
+    const kills = GameState.killCount;
+
+    m.objectives.forEach(obj => {
+      if (obj.completed) return;
+      if (obj.key === 'terminal1' && terminals >= 1) { obj.completed = true; UIManager.showNotification('OBJECTIVE: DATA TERMINAL ACCESSED'); }
+      if (obj.key === 'artifact1' && collected >= 1) { obj.completed = true; UIManager.showNotification('OBJECTIVE: FIRST POWER CELL SECURED'); }
+      if (obj.key === 'seabed' && GameState.seabedReached) { obj.completed = true; }
+      if (obj.key === 'kill3' && kills >= 3) { obj.completed = true; UIManager.showNotification('OBJECTIVE: PREDATORS NEUTRALIZED'); }
+      if (obj.key === 'artifact5' && collected >= 5) { obj.completed = true; UIManager.showNotification('OBJECTIVE: 5 CELLS RECOVERED'); }
+      if (obj.key === 'terminals3' && terminals >= 3) { obj.completed = true; UIManager.showNotification('OBJECTIVE: ALL TERMINALS ACCESSED'); }
+    });
+
+    if (m.objectives.every(o => o.completed) && !m.completed) {
+      m.completed = true;
+      GameState.completedMissions.push(m.id);
+      UIManager.showNotification(`MISSION COMPLETE: ${m.title}`);
+      GameManager.addXP(200);
+      const next = this.missions.find(x => x.locked);
+      if (next) {
+        next.locked = false;
+        GameState.currentMission = next;
+        UIManager.showNotification(`NEW MISSION: ${next.title}`);
+      }
+    }
+    this.updateUI();
+  },
+
+  update() {
+    const collected = GameState.artifacts.filter(a => a.collected).length;
+    const terminals = GameState.terminals.filter(t => t.accessed).length;
+
+    // Passive checks
+    if (!GameState.currentMission) return;
+    this.checkObjectives();
+    this.updateUI();
+  },
+
+  updateUI() {
+    const m = GameState.currentMission;
+    if (!m) return;
+    document.getElementById('mission-title').textContent = m.title;
+    document.getElementById('mission-objectives').innerHTML = m.objectives.map(o =>
+      `<div class="mission-objective ${o.completed ? 'completed' : ''}">${o.text}</div>`
+    ).join('');
+  }
+};
+
+// ============================================================
+// GAME MANAGER
+// ============================================================
+const GameManager = {
+  init() {
+    WorldGenerator.init();
+    InputHandler.init();
+    MissionManager.init();
+    UIManager.init();
+    this.animate();
+  },
+
+  startGame() {
+    const splash = document.getElementById('splash');
+    splash.style.opacity = '0';
+    setTimeout(() => {
+      splash.style.display = 'none';
+      GameState.started = true;
+      WorldGenerator.renderer.domElement.requestPointerLock();
+    }, 800);
+    UIManager.showNotification('WELCOME TO VOIDWALKER: APEX EDITION');
+  },
+
+  collectArtifact(art) {
+    if (art.collected) return;
+    art.collected = true;
+    art.mesh.visible = false;
+    art.light.intensity = 0;
+    const collected = GameState.artifacts.filter(a => a.collected).length;
+    GameState.health = Math.min(GameState.maxHealth, GameState.health + 10);
+    UIManager.showNotification(`POWER CELL ACQUIRED · ${collected}/12`);
+    this.addXP(50);
+    MissionManager.checkObjectives();
+    UIManager.updateVitals();
+  },
+
+  addXP(amount) {
+    GameState.xp += amount;
+    while (GameState.xp >= GameState.xpToNextLevel) {
+      GameState.xp -= GameState.xpToNextLevel;
+      this.levelUp();
+    }
+    UIManager.updateLevel();
+  },
+
+  levelUp() {
+    GameState.level++;
+    GameState.xpToNextLevel = Math.floor(GameState.xpToNextLevel * 1.5);
+    UIManager.showNotification(`LEVEL UP! NOW LEVEL ${GameState.level}`);
+    if (GameState.level === 2) { GameState.upgrades.sprintDuration = 1.3; UIManager.showUpgrade('Sprint Duration Increased'); }
+    if (GameState.level === 3) { GameState.upgrades.flashlightRange = 1.5; UIManager.showUpgrade('Flashlight Range Extended'); }
+    if (GameState.level === 4) { GameState.upgrades.healthRegen = true; UIManager.showUpgrade('Health Regeneration Unlocked'); }
+    if (GameState.level === 5) { GameState.upgrades.voidResistance = 0.5; UIManager.showUpgrade('Void Resistance Acquired'); }
+    UIManager.updateLevel();
+  },
+
+  checkVoidHazards(delta) {
+    const playerPos = WorldGenerator.camera.position;
+    for (const h of GameState.voidHazards) {
+      const dist = new THREE.Vector2(playerPos.x - h.mesh.position.x, playerPos.z - h.mesh.position.z).length();
+      if (dist < h.radius) {
+        GameState.health = Math.max(0, GameState.health - (1 - GameState.upgrades.voidResistance) * 10 * delta);
+        UIManager.flashDamage();
+      }
+    }
+  },
+
+  // === DEATH LOOP ===
+  gameOver() {
+    if (!GameState.started) return;
+    GameState.started = false;
+    const overlay = document.getElementById('fade-overlay');
+    overlay.classList.add('fade-in');
+    setTimeout(() => {
+      const collected = GameState.artifacts.filter(a => a.collected).length;
+      document.getElementById('game-over-stats').innerHTML =
+        `POWER CELLS: ${collected}/12<br>LEVEL: ${GameState.level}<br>KILLS: ${GameState.killCount}`;
+      document.getElementById('game-over').style.display = 'flex';
+      overlay.classList.remove('fade-in');
+    }, 700);
+  },
+
+  respawn() {
+    // Fade to black then reset
+    const overlay = document.getElementById('fade-overlay');
+    overlay.classList.add('fade-in');
+    setTimeout(() => {
+      WorldGenerator.camera.position.set(0, WorldGenerator.playerHeight, 0);
+      PlayerController.velocity.set(0, 0, 0);
+      PlayerController.jumpVel = 0;
+      GameState.health = GameState.maxHealth;
+      GameState.stamina = GameState.maxStamina;
+      GameState.oxygen = GameState.maxOxygen;
+      GameState.underwater = false;
+      document.getElementById('game-over').style.display = 'none';
+      overlay.classList.remove('fade-in');
+      GameState.started = true;
+      WorldGenerator.renderer.domElement.requestPointerLock();
+      UIManager.showNotification('SYSTEM REBOOT — RESPAWNED');
+      UIManager.updateVitals();
+    }, 700);
+  },
+
+  updateDayNight(delta) {
+    GameState.timeOfDay = (GameState.timeOfDay + delta * 0.003) % 1;
+    const t = GameState.timeOfDay;
+    const angle = t * Math.PI * 2;
+    WorldGenerator.sunLight.position.set(Math.cos(angle) * 200, Math.sin(angle) * 150, 100);
+    WorldGenerator.moonLight.position.set(-Math.cos(angle) * 200, -Math.sin(angle) * 150, -100);
+    const dayFactor = Math.max(0, Math.sin(t * Math.PI * 2));
+    WorldGenerator.sunLight.intensity = dayFactor * 1.8;
+    WorldGenerator.ambientLight.intensity = 0.15 + dayFactor * 0.5;
+    WorldGenerator.moonLight.intensity = (1 - dayFactor) * 0.4;
+    const nightTop = new THREE.Color(0x000308), dayTop = new THREE.Color(0x041428);
+    WorldGenerator.skyMat.uniforms.topColor.value.lerpColors(nightTop, dayTop, dayFactor);
+    const nightBot = new THREE.Color(0x050810), dayBot = new THREE.Color(0x0d1f3c);
+    WorldGenerator.skyMat.uniforms.bottomColor.value.lerpColors(nightBot, dayBot, dayFactor);
+    WorldGenerator.stars.material.opacity = Math.max(0, 1 - dayFactor * 2);
+    WorldGenerator.scene.fog.color.setRGB(0.024 + dayFactor * 0.02, 0.03 + dayFactor * 0.05, 0.07 + dayFactor * 0.05);
+    const hours = Math.floor(t * 24), mins = Math.floor((t * 24 * 60) % 60);
+    document.getElementById('time-display').textContent = `DAY ${String(GameState.day).padStart(2,'0')} · ${String(hours).padStart(2,'0')}:${String(mins).padStart(2,'0')}`;
+  },
+
+  updateArtifacts(time) {
+    for (const a of GameState.artifacts) {
+      if (a.collected) continue;
+      a.mesh.rotation.y = time * 1.5;
+      a.mesh.rotation.x = Math.sin(time) * 0.3;
+      a.mesh.position.y = a.baseY + Math.sin(time * 2 + a.mesh.position.x) * 0.15;
+      a.light.intensity = 0.5 + Math.sin(time * 3) * 0.3;
+    }
+  },
+
+  checkNearObjects() {
+    const playerPos = WorldGenerator.camera.position;
+    let nearest = null, nearDist = 4;
+
+    for (const a of GameState.artifacts) {
+      if (a.collected) continue;
+      const d = playerPos.distanceTo(a.mesh.position);
+      if (d < nearDist) { nearDist = d; nearest = a; }
+    }
+    for (const t of GameState.terminals) {
+      const d = playerPos.distanceTo(t.mesh.position);
+      if (d < nearDist) { nearDist = d; nearest = t; }
+    }
+
+    GameState.nearObject = nearest;
+    GameState.nearPredator = FaunaManager.findNearestHostile(playerPos, 2.5);
+    UIManager.updateObjectInfo();
+  },
+
+  animate() {
+    requestAnimationFrame(() => this.animate());
+
+    const delta = Math.min(Clock.getDelta(), 0.05);
+    const time = Clock.getElapsedTime();
+
+    if (!GameState.started) {
+      WorldGenerator.renderer.render(WorldGenerator.scene, WorldGenerator.camera);
+      return;
+    }
+
+    this.updateDayNight(delta);
+    WorldGenerator.updateWeather(delta);
+    PlayerController.update(delta);
+    this.updateArtifacts(time);
+    this.checkVoidHazards(delta);
+    this.checkNearObjects();
+    MissionManager.update();
+
+    // Fauna AI
+    const playerPos = WorldGenerator.camera.position;
+    FaunaManager.updateLandCreatures(delta, playerPos);
+    FaunaManager.updateAquaticPredators(delta, playerPos);
+
+    // Health regen
+    if (GameState.upgrades.healthRegen && GameState.health < GameState.maxHealth) {
+      GameState.health = Math.min(GameState.maxHealth, GameState.health + delta * 2);
+    }
+
+    // Death check
+    if (GameState.health <= 0) this.gameOver();
+
+    // Water shimmer
+    WorldGenerator.water.material.opacity = 0.6 + Math.sin(time) * 0.1;
+
+    UIManager.updateHUD();
+    UIManager.updateUnderwaterFX();
+    WorldGenerator.renderer.render(WorldGenerator.scene, WorldGenerator.camera);
+  }
+};
+
+// ============================================================
+// UI MANAGER
+// ============================================================
+const UIManager = {
+  notifTimer: null,
+  upgradeTimer: null,
+  damageTimer: null,
+  bubbles: [],
+
+  init() {
+    window.addEventListener('resize', () => {
+      WorldGenerator.camera.aspect = innerWidth / innerHeight;
+      WorldGenerator.camera.updateProjectionMatrix();
+      WorldGenerator.renderer.setSize(innerWidth, innerHeight);
+    });
+    this.createBubbles();
+  },
+
+  createBubbles() {
+    const container = document.getElementById('bubble-container');
+    for (let i = 0; i < 15; i++) {
+      const b = document.createElement('div');
+      b.className = 'bubble';
+      const size = 4 + Math.random() * 12;
+      b.style.cssText = `
+        width: ${size}px; height: ${size}px;
+        left: ${Math.random() * 100}%;
+        animation-duration: ${4 + Math.random() * 6}s;
+        animation-delay: ${Math.random() * 5}s;
+        --drift: ${(Math.random() - 0.5) * 60}px;
+      `;
+      container.appendChild(b);
+    }
+  },
+
+  showNotification(msg) {
+    const el = document.getElementById('notification');
+    el.textContent = msg;
+    el.style.opacity = '1';
+    clearTimeout(this.notifTimer);
+    this.notifTimer = setTimeout(() => el.style.opacity = '0', 2500);
+  },
+
+  showUpgrade(msg) {
+    const el = document.getElementById('upgrade-notif');
+    el.textContent = `⚡ ${msg}`;
+    el.style.opacity = '1';
+    clearTimeout(this.upgradeTimer);
+    this.upgradeTimer = setTimeout(() => el.style.opacity = '0', 3500);
+  },
+
+  flashDamage() {
+    const el = document.getElementById('damage-vignette');
+    el.classList.add('active');
+    clearTimeout(this.damageTimer);
+    this.damageTimer = setTimeout(() => el.classList.remove('active'), 200);
+  },
+
+  updateHUD() {
+    const pos = WorldGenerator.camera.position;
+    document.getElementById('coords').textContent =
+      `X: ${pos.x.toFixed(1)} · Z: ${pos.z.toFixed(1)} · Y: ${pos.y.toFixed(1)}`;
+    document.getElementById('speed-val').textContent = Math.floor(GameState.speed * 3.6);
+    document.getElementById('compass-needle').style.transform = `rotate(${-(PlayerController.yaw / Math.PI) * 180}deg)`;
+    this.updateVitals();
+    this.drawMinimap();
+  },
+
+  updateVitals() {
+    const hp = (GameState.health / GameState.maxHealth) * 100;
+    const sp = (GameState.stamina / GameState.maxStamina) * 100;
+    const ox = (GameState.oxygen / GameState.maxOxygen) * 100;
+    document.getElementById('hp-fill').style.width = hp + '%';
+    document.getElementById('sp-fill').style.width = sp + '%';
+    document.getElementById('ox-fill').style.width = ox + '%';
+    document.getElementById('hp-val').textContent = Math.floor(GameState.health);
+    document.getElementById('sp-val').textContent = Math.floor(GameState.stamina);
+    document.getElementById('ox-val').textContent = Math.floor(GameState.oxygen);
+  },
+
+  updateLevel() {
+    document.getElementById('level-text').textContent = `LEVEL ${GameState.level}`;
+    document.getElementById('xp-fill').style.width = ((GameState.xp / GameState.xpToNextLevel) * 100) + '%';
+  },
+
+  updateUnderwaterFX() {
+    const under = GameState.underwater;
+    const overlay = document.getElementById('underwater-overlay');
+    const vignette = document.getElementById('underwater-vignette');
+    const bubbles = document.getElementById('bubble-container');
+    const waterMode = document.getElementById('water-mode');
+    const oxyBar = document.getElementById('oxygen-bar');
+    const depthGauge = document.getElementById('depth-gauge');
+    const seabedHint = document.getElementById('seabed-indicator');
+
+    if (under) {
+      overlay.classList.add('active');
+      vignette.classList.add('active');
+      bubbles.classList.add('active');
+      waterMode.classList.add('visible');
+      oxyBar.classList.add('visible');
+      depthGauge.classList.add('visible');
+
+      const depth = Math.max(0, WorldGenerator.WATER_Y - WorldGenerator.camera.position.y);
+      document.getElementById('depth-gauge-val').textContent = depth.toFixed(1) + 'm';
+
+      // Show seabed hint if above ground
+      const groundY = WorldGenerator.getHeight(WorldGenerator.camera.position.x, WorldGenerator.camera.position.z);
+      if (WorldGenerator.camera.position.y > groundY + 2) {
+        seabedHint.classList.add('visible');
+      } else {
+        seabedHint.classList.remove('visible');
+      }
+    } else {
+      overlay.classList.remove('active');
+      vignette.classList.remove('active');
+      bubbles.classList.remove('active');
+      waterMode.classList.remove('visible');
+      oxyBar.classList.remove('visible');
+      depthGauge.classList.remove('visible');
+      seabedHint.classList.remove('visible');
+    }
+  },
+
+  updateObjectInfo() {
+    const objInfo = document.getElementById('object-info');
+    const crosshair = document.getElementById('crosshair');
+
+    crosshair.classList.remove('interactable', 'hostile');
+
+    if (GameState.nearPredator) {
+      objInfo.style.opacity = '1';
+      crosshair.classList.add('hostile');
+      document.getElementById('obj-title').textContent = GameState.nearPredator.type === 'shark' ? 'VOID-SHARK' : 'VOID-STALKER';
+      document.getElementById('obj-desc').textContent = 'Press E to neutralize';
+    } else if (GameState.nearObject) {
+      objInfo.style.opacity = '1';
+      crosshair.classList.add('interactable');
+      if (GameState.nearObject.type === 'artifact') {
+        document.getElementById('obj-title').textContent = 'POWER CELL';
+        document.getElementById('obj-desc').textContent = 'Press E to collect';
+      } else {
+        document.getElementById('obj-title').textContent = 'DATA TERMINAL';
+        document.getElementById('obj-desc').textContent = 'Press E to access';
+      }
+    } else {
+      objInfo.style.opacity = '0';
+    }
+  },
+
+  showTerminal(terminal) {
+    if (!terminal.accessed) {
+      terminal.accessed = true;
+      GameManager.addXP(30);
+      MissionManager.checkObjectives();
+    }
+    document.getElementById('terminal-header').textContent = terminal.title;
+    document.getElementById('terminal-text').textContent = terminal.text;
+    document.getElementById('terminal-screen').style.display = 'flex';
+    GameState.started = false;
+  },
+
+  closeTerminal() {
+    document.getElementById('terminal-screen').style.display = 'none';
+    GameState.started = true;
+    WorldGenerator.renderer.domElement.requestPointerLock();
+  },
+
+  drawMinimap() {
+    const canvas = document.getElementById('minimap-canvas');
+    const ctx = canvas.getContext('2d');
+    const SIZE = 130, SCALE = 0.7;
+    const px = WorldGenerator.camera.position.x;
+    const pz = WorldGenerator.camera.position.z;
+    const cx = SIZE / 2, cy = SIZE / 2;
+
+    ctx.clearRect(0, 0, SIZE, SIZE);
+    ctx.fillStyle = 'rgba(0,5,15,0.85)';
+    ctx.fillRect(0, 0, SIZE, SIZE);
+
+    ctx.strokeStyle = 'rgba(0,255,231,0.07)';
+    ctx.lineWidth = 0.5;
+    for (let i = 0; i < SIZE; i += 20) {
+      ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, SIZE); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(SIZE, i); ctx.stroke();
+    }
+
+    // Artifacts
+    for (const a of GameState.artifacts) {
+      if (a.collected) continue;
+      const ax = cx + (a.mesh.position.x - px) * SCALE;
+      const ay = cy + (a.mesh.position.z - pz) * SCALE;
+      if (ax < 0 || ax > SIZE || ay < 0 || ay > SIZE) continue;
+      ctx.beginPath(); ctx.arc(ax, ay, 2.5, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffd700'; ctx.shadowColor = '#ffd700'; ctx.shadowBlur = 6;
+      ctx.fill(); ctx.shadowBlur = 0;
+    }
+
+    // Terminals
+    for (const t of GameState.terminals) {
+      const tx = cx + (t.mesh.position.x - px) * SCALE;
+      const ty = cy + (t.mesh.position.z - pz) * SCALE;
+      if (tx < 0 || tx > SIZE || ty < 0 || ty > SIZE) continue;
+      ctx.fillStyle = t.accessed ? '#00ff64' : '#00ffe7';
+      ctx.fillRect(tx - 2, ty - 2, 4, 4);
+    }
+
+    // Void hazards
+    for (const h of GameState.voidHazards) {
+      const hx = cx + (h.mesh.position.x - px) * SCALE;
+      const hy = cy + (h.mesh.position.z - pz) * SCALE;
+      ctx.beginPath(); ctx.arc(hx, hy, h.radius * SCALE, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(255,0,255,0.15)'; ctx.fill();
+      ctx.strokeStyle = 'rgba(255,0,255,0.4)'; ctx.lineWidth = 1; ctx.stroke();
+    }
+
+    // Stalkers (pink dots)
+    for (const s of GameState.voidStalkers) {
+      if (!s.alive) continue;
+      const sx = cx + (s.group.position.x - px) * SCALE;
+      const sy = cy + (s.group.position.z - pz) * SCALE;
+      if (sx < 0 || sx > SIZE || sy < 0 || sy > SIZE) continue;
+      ctx.beginPath(); ctx.arc(sx, sy, s.aggroTarget ? 3 : 2, 0, Math.PI * 2);
+      ctx.fillStyle = s.aggroTarget ? '#ff006e' : '#aa0044';
+      ctx.shadowColor = '#ff006e'; ctx.shadowBlur = s.aggroTarget ? 6 : 0;
+      ctx.fill(); ctx.shadowBlur = 0;
+    }
+
+    // Sharks (blue dots)
+    for (const s of GameState.voidSharks) {
+      if (!s.alive) continue;
+      const sx = cx + (s.group.position.x - px) * SCALE;
+      const sy = cy + (s.group.position.z - pz) * SCALE;
+      if (sx < 0 || sx > SIZE || sy < 0 || sy > SIZE) continue;
+      ctx.beginPath(); ctx.arc(sx, sy, s.aggroTarget ? 3 : 2, 0, Math.PI * 2);
+      ctx.fillStyle = s.aggroTarget ? '#0088ff' : '#003388';
+      ctx.shadowColor = '#0088ff'; ctx.shadowBlur = s.aggroTarget ? 6 : 0;
+      ctx.fill(); ctx.shadowBlur = 0;
+    }
+
+    // Player arrow
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(-PlayerController.yaw);
+    ctx.beginPath(); ctx.moveTo(0, -5); ctx.lineTo(3.5, 4); ctx.lineTo(-3.5, 4); ctx.closePath();
+    ctx.fillStyle = '#00ffe7'; ctx.shadowColor = '#00ffe7'; ctx.shadowBlur = 8;
+    ctx.fill(); ctx.restore();
+
+    // Radar sweep
+    const sweep = (Date.now() / 2000) % (Math.PI * 2);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(sweep);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.arc(0, 0, 65, -Math.PI / 2, -Math.PI / 2 + 0.7); ctx.closePath();
+    ctx.fillStyle = 'rgba(0,255,231,0.08)'; ctx.fill(); ctx.restore();
+
+    ctx.strokeStyle = 'rgba(0,255,231,0.3)'; ctx.lineWidth = 1;
+    ctx.strokeRect(0, 0, SIZE, SIZE);
+  }
+};
+
+// Boot
+GameManager.init();
+</script>
+</body>
+</html>
